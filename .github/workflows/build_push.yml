@@ -7,6 +7,14 @@ permissions:
   actions: write
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+
+# a newer push replaces a build that is still running
+concurrency:
+  group: build-push-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build_and_push_web:
