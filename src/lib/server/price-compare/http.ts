@@ -130,6 +130,30 @@ export const fetchHtml = async (
     return null;
 };
 
+/**
+ * Downloads a file (e.g. a product image) from a shop behind PRICE_PROXY.
+ * Returns null on errors and non-2xx responses.
+ */
+export const fetchBinaryViaPriceProxy = async (rawUrl: string, timeoutMs = 20_000): Promise<Buffer | null> => {
+    try {
+        const url = new URL(rawUrl);
+        const resp = await gotScraping({
+            url,
+            proxyUrl: determineProxy(url),
+            headerGeneratorOptions: { devices: ["desktop"], locales: ["de-DE"] },
+            headers: { accept: "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8" },
+            responseType: "buffer",
+            timeout: { request: timeoutMs },
+            throwHttpErrors: false
+        });
+        if (resp.statusCode >= 200 && resp.statusCode < 300) return resp.body as Buffer;
+        logger.warn({ url: rawUrl, status: resp.statusCode }, "price-proxy: download failed");
+    } catch (err) {
+        logger.warn({ url: rawUrl, err }, "price-proxy: download failed");
+    }
+    return null;
+};
+
 /** Minimal HTML entity decoding for attribute values. */
 export const decodeEntities = (str: string) =>
     str

@@ -8,6 +8,7 @@ import { ReadableStream } from "stream/web";
 import { createWriteStream } from "node:fs";
 import { error } from "@sveltejs/kit";
 import { env } from "$env/dynamic/private";
+import { fetchBinaryViaPriceProxy, usesPriceProxy } from "$lib/server/price-compare/http";
 
 const DEFAULT_MAX_IMAGE_SIZE = 5000000;
 
@@ -26,6 +27,11 @@ const slugify = (str: string) => {
 const fetchImage = async (imageUrl: string) => {
     try {
         const url = new URL(imageUrl);
+        // shops that block datacenter IPs (e.g. ikea.com) also block their images
+        if (usesPriceProxy(url)) {
+            const data = await fetchBinaryViaPriceProxy(url.toString());
+            return data ? Readable.from(data) : null;
+        }
         // outside of a request (e.g. scheduled price comparison) there is no request event
         let fetchFn: typeof fetch;
         try {
