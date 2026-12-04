@@ -12,8 +12,7 @@ import { requireLoginOrError } from "$lib/server/auth";
 import { env } from "$env/dynamic/private";
 import { isPriceCompareEnabled } from "$lib/server/price-compare";
 import { findCheapestOnIdealo } from "$lib/server/price-compare/idealo";
-import { isBlockedTitle, isChallengePage, nameFromUrl, queryFromUrl } from "$lib/server/price-compare/blocked";
-import { fetchWithBrowser } from "$lib/server/price-compare/browser";
+import { isBlockedTitle, nameFromUrl, queryFromUrl } from "$lib/server/price-compare/blocked";
 import { fetchAmazonOffer, isAmazonUrl } from "$lib/server/price-compare/amazon";
 import { logger } from "$lib/server/logger";
 
@@ -51,14 +50,6 @@ const goShopping = async (targetUrl: URL, locales: string[]) => {
                 locales
             }
         });
-    }
-
-    // still blocked by a JavaScript challenge ("Verify your browser", Shopify, Cloudflare):
-    // load the page in headless Chromium
-    const challenged = [403, 503].includes(resp.statusCode) || isChallengePage(resp.body);
-    if (challenged) {
-        const page = await fetchWithBrowser(targetUrl.toString());
-        if (page) return scraper({ html: page.body, url: page.url });
     }
 
     if (resp.statusCode >= 400) {

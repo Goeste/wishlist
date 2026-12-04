@@ -2,7 +2,6 @@ import { gotScraping } from "got-scraping";
 import { env } from "$env/dynamic/private";
 import { logger } from "$lib/server/logger";
 import { isChallengePage } from "./blocked";
-import { fetchWithBrowser, isBrowserFallbackAvailable } from "./browser";
 
 export interface HtmlResponse {
     status: number;
@@ -19,13 +18,41 @@ const determineProxy = (url: URL) => {
 };
 
 /**
+ * Hosts that keep blocking us (403/503 or a JavaScript challenge) are paused for a while
+ * instead of being hammered on every run. The price data then comes from the other
+ * sources (Amazon, idealo, brickmerge). A single successful request clears the counter.
+ */
+const BLOCK_THRESHOLD = 3; // consecutive blocked fetches before a host is paused
+const BLOCK_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const blockedHosts = new Map<string, { count: number; until: number }>();
+
+const isHostPaused = (host: string) => {
+    const entry = blockedHosts.get(host);
+    if (!entry || entry.until === 0) return false;
+    if (Date.now() < entry.until) return true;
+    blockedHosts.delete(host); // cooldown over – try again
+    return false;
+};
+
+const recordBlocked = (host: string) => {
+    const count = (blockedHosts.get(host)?.count ?? 0) + 1;
+    const until = count >= BLOCK_THRESHOLD ? Date.now() + BLOCK_COOLDOWN_MS : 0;
+    blockedHosts.set(host, { count, until });
+    if (until) {
+        logger.info(
+            { host, hours: BLOCK_COOLDOWN_MS / 3_600_000 },
+            "price-compare: host keeps blocking, pausing requests"
+        );
+    }
+};
+
+/**
  * Fetches a page with browser-like headers and TLS fingerprint (got-scraping).
  * Plain `fetch` gets blocked with 403 by lego.com and idealo.de.
  * Bot protection (e.g. lego.com) sporadically answers 403 depending on the randomly
  * generated header fingerprint, so blocked requests are retried with a fresh one.
- * If the page stays blocked by a JavaScript challenge (403/503 or a challenge page),
- * it is loaded in headless Chromium as a last resort (see ./browser.ts).
- * Returns null on network errors or non-2xx responses.
+ * Hosts that stay blocked are paused (see BLOCK_COOLDOWN_MS).
+ * Returns null on network errors, non-2xx responses and for paused hosts.
  */
 export const fetchHtml = async (
     rawUrl: string,
@@ -40,8 +67,10 @@ export const fetchHtml = async (
         return null;
     }
 
-    // with a browser available, one retry is enough before switching to it
-    const maxAttempts = isBrowserFallbackAvailable() ? Math.min(attempts, 2) : attempts;
+    const host = url.hostname;
+    if (isHostPaused(host)) return null;
+
+    const maxAttempts = attempts;
     let challenged = false;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -60,11 +89,11 @@ export const fetchHtml = async (
 
             const challenge = resp.statusCode < 300 && isChallengePage(resp.body);
             if (resp.statusCode >= 200 && resp.statusCode < 300 && !challenge) {
+                blockedHosts.delete(host);
                 return { status: resp.statusCode, url: resp.url, body: resp.body };
             }
 
             const retryable = challenge || [403, 429, 503].includes(resp.statusCode);
-            // 429 = rate limit: a browser would only make it worse
             challenged = challenge || [403, 503].includes(resp.statusCode);
             logger.warn(
                 { url: rawUrl, status: resp.statusCode, challenge, attempt },
@@ -78,7 +107,8 @@ export const fetchHtml = async (
         if (attempt < maxAttempts) await sleep(1_000 * attempt);
     }
 
-    return challenged ? fetchWithBrowser(rawUrl) : null;
+    if (challenged) recordBlocked(host);
+    return null;
 };
 
 /** Minimal HTML entity decoding for attribute values. */
