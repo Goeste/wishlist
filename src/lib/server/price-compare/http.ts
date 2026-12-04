@@ -141,7 +141,8 @@ export const fetchBinaryViaPriceProxy = async (rawUrl: string, timeoutMs = 20_00
             url,
             proxyUrl: determineProxy(url),
             headerGeneratorOptions: { devices: ["desktop"], locales: ["de-DE"] },
-            headers: { accept: "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8" },
+            // no AVIF: sharp in the image cannot decode it
+            headers: { accept: "image/webp,image/jpeg,image/png;q=0.9,*/*;q=0.5" },
             responseType: "buffer",
             timeout: { request: timeoutMs },
             throwHttpErrors: false
