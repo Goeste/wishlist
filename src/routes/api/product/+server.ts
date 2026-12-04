@@ -11,8 +11,8 @@ import { getFormatter } from "$lib/server/i18n";
 import { requireLoginOrError } from "$lib/server/auth";
 import { isPriceCompareEnabled } from "$lib/server/price-compare";
 import { findCheapestOnIdealo } from "$lib/server/price-compare/idealo";
-import { isBlockedTitle, nameFromUrl, queryFromUrl } from "$lib/server/price-compare/blocked";
-import { determineProxy } from "$lib/server/price-compare/http";
+import { isBlockedTitle, isChallengePage, nameFromUrl, queryFromUrl } from "$lib/server/price-compare/blocked";
+import { determineProxy, fetchViaAutoProxy } from "$lib/server/price-compare/http";
 import { cleanUrl } from "$lib/url-cleaner";
 import { fetchAmazonOffer, isAmazonUrl } from "$lib/server/price-compare/amazon";
 import { logger } from "$lib/server/logger";
@@ -43,6 +43,12 @@ const goShopping = async (targetUrl: URL, locales: string[]) => {
                 locales
             }
         });
+    }
+
+    // still blocked: through PRICE_PROXY if the admin enabled "autoProxy"
+    if ([403, 503].includes(resp.statusCode) || isChallengePage(resp.body)) {
+        const page = await fetchViaAutoProxy(targetUrl);
+        if (page) return scraper({ html: page.body, url: page.url });
     }
 
     if (resp.statusCode >= 400) {

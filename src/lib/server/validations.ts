@@ -87,6 +87,7 @@ export const settingSchema = z.object({
     oidcDisableEmailVerification: z.coerce.boolean().default(false),
     enablePriceUpdate: z.coerce.boolean().default(false),
     enablePriceCompare: z.coerce.boolean().default(false),
+    enablePriceCompareAutoProxy: z.coerce.boolean().default(false),
     priceUpdateIntervalHours: z.coerce.number().int().min(1).max(8760).default(24),
     priceUpdateScheduledTime: z
         .string()

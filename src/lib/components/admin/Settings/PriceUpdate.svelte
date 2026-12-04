@@ -6,9 +6,11 @@
     interface Props {
         config: Config;
         hidden?: boolean;
+        /** PRICE_PROXY is set on the server */
+        priceProxyConfigured?: boolean;
     }
 
-    const { config, hidden = false }: Props = $props();
+    const { config, hidden = false, priceProxyConfigured = false }: Props = $props();
     const t = getFormatter();
 </script>
 
@@ -89,6 +91,27 @@
 
             {#snippet description()}
                 {$t("admin.price-compare-enable-tooltip")}
+            {/snippet}
+        </Setting>
+
+        <Setting>
+            <label class="checkbox-label">
+                <input
+                    id="enablePriceCompareAutoProxy"
+                    name="enablePriceCompareAutoProxy"
+                    class="checkbox"
+                    type="checkbox"
+                    checked={config.priceCompare.autoProxy}
+                    disabled={!priceProxyConfigured}
+                    onchange={(e) => (config.priceCompare.autoProxy = e.currentTarget.checked)}
+                />
+                <span>{$t("admin.price-compare-auto-proxy")}</span>
+            </label>
+
+            {#snippet description()}
+                {priceProxyConfigured
+                    ? $t("admin.price-compare-auto-proxy-tooltip")
+                    : $t("admin.price-compare-auto-proxy-not-configured")}
             {/snippet}
         </Setting>
     </SettingsGroup>

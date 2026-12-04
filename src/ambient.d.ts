@@ -110,6 +110,8 @@ type Config = {
     };
     priceCompare: {
         enable: boolean;
+        /** fetch shops that block the server through PRICE_PROXY automatically */
+        autoProxy: boolean;
     };
 };
 

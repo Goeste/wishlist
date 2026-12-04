@@ -1,3 +1,4 @@
+import { env } from "$env/dynamic/private";
 import { Role } from "$lib/schema";
 import { client } from "$lib/server/prisma";
 import { getConfig, writeConfig } from "$lib/server/config";
@@ -25,7 +26,8 @@ export const load: PageServerLoad = async () => {
 
     return {
         config,
-        groups
+        groups,
+        priceProxyConfigured: !!env.PRICE_PROXY
     };
 };
 
@@ -137,7 +139,8 @@ const generateConfig = (configData: z.infer<typeof settingSchema>): Config => {
         oidc: oidcConfig,
         priceUpdate: priceUpdateConfig,
         priceCompare: {
-            enable: configData.enablePriceCompare
+            enable: configData.enablePriceCompare,
+            autoProxy: configData.enablePriceCompareAutoProxy
         }
     };
 };

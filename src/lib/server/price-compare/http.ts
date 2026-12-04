@@ -3,6 +3,7 @@ import { env } from "$env/dynamic/private";
 import { logger } from "$lib/server/logger";
 import { isChallengePage } from "./blocked";
 import { cleanUrl } from "$lib/url-cleaner";
+import { getConfig } from "$lib/server/config";
 
 export interface HtmlResponse {
     status: number;
@@ -21,10 +22,22 @@ const priceProxyHosts = () =>
         .map((h) => h.trim().toLowerCase().replace(/^\./, ""))
         .filter(Boolean);
 
+/** Hosts that blocked the server but worked through the proxy (admin option "autoProxy"), until restart */
+const autoProxyHosts = new Set<string>();
+
 export const usesPriceProxy = (url: URL) => {
     if (!env.PRICE_PROXY) return false;
     const host = url.hostname.toLowerCase();
-    return priceProxyHosts().some((h) => host === h || host.endsWith("." + h));
+    return autoProxyHosts.has(host) || priceProxyHosts().some((h) => host === h || host.endsWith("." + h));
+};
+
+const isAutoProxyEnabled = async () => {
+    if (!env.PRICE_PROXY) return false;
+    try {
+        return (await getConfig()).priceCompare.autoProxy === true;
+    } catch {
+        return false;
+    }
 };
 
 export const determineProxy = (url: URL) => {
@@ -65,11 +78,76 @@ const recordBlocked = (host: string) => {
     }
 };
 
+type Attempt = { page: HtmlResponse | null; blocked: boolean };
+
+/** Up to `attempts` requests through `proxyUrl`; `blocked` = 403/503 or a bot-check page. */
+const tryFetch = async (
+    url: URL,
+    proxyUrl: string | undefined,
+    attempts: number,
+    timeoutMs: number,
+    headers?: Record<string, string>
+): Promise<Attempt> => {
+    let blocked = false;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+        try {
+            const resp = await gotScraping({
+                url,
+                proxyUrl,
+                headerGeneratorOptions: {
+                    devices: ["desktop"],
+                    locales: ["de-DE"]
+                },
+                headers,
+                timeout: { request: timeoutMs },
+                throwHttpErrors: false
+            });
+
+            const challenge = resp.statusCode < 300 && isChallengePage(resp.body);
+            if (resp.statusCode >= 200 && resp.statusCode < 300 && !challenge) {
+                return { page: { status: resp.statusCode, url: resp.url, body: resp.body }, blocked: false };
+            }
+
+            const retryable = challenge || [403, 429, 503].includes(resp.statusCode);
+            blocked = challenge || [403, 503].includes(resp.statusCode);
+            logger.warn(
+                { url: url.toString(), status: resp.statusCode, challenge, attempt, proxy: !!proxyUrl },
+                "price-compare: unexpected status" + (retryable && attempt < attempts ? ", retrying" : "")
+            );
+            if (!retryable) return { page: null, blocked };
+        } catch (err) {
+            blocked = false;
+            logger.warn({ url: url.toString(), err, attempt, proxy: !!proxyUrl }, "price-compare: request failed");
+        }
+        if (attempt < attempts) await sleep(1_000 * attempt);
+    }
+    return { page: null, blocked };
+};
+
+/**
+ * With the admin option "autoProxy": fetch a page that blocked the server through PRICE_PROXY.
+ * If that works, the host (and its images) goes through the proxy from now on.
+ */
+export const fetchViaAutoProxy = async (
+    url: URL,
+    timeoutMs = 20_000,
+    headers?: Record<string, string>
+): Promise<HtmlResponse | null> => {
+    if (usesPriceProxy(url) || !(await isAutoProxyEnabled())) return null;
+    const result = await tryFetch(url, env.PRICE_PROXY, 2, timeoutMs, headers);
+    if (!result.page) return null;
+    const host = url.hostname.toLowerCase();
+    autoProxyHosts.add(host);
+    logger.info({ host }, "price-proxy: host blocks the server, using the proxy from now on");
+    return result.page;
+};
+
 /**
  * Fetches a page with browser-like headers and TLS fingerprint (got-scraping).
  * Plain `fetch` gets blocked with 403 by lego.com and idealo.de.
  * Bot protection (e.g. lego.com) sporadically answers 403 depending on the randomly
  * generated header fingerprint, so blocked requests are retried with a fresh one.
+ * Still blocked: retried through PRICE_PROXY if the admin enabled "autoProxy".
  * Hosts that stay blocked are paused (see BLOCK_COOLDOWN_MS).
  * Returns null on network errors, non-2xx responses and for paused hosts.
  */
@@ -89,44 +167,20 @@ export const fetchHtml = async (
     const host = url.hostname;
     if (isHostPaused(host)) return null;
 
-    const maxAttempts = attempts;
-    let challenged = false;
+    const direct = await tryFetch(url, determineProxy(url), attempts, timeoutMs, headers);
+    if (direct.page) {
+        blockedHosts.delete(host);
+        return direct.page;
+    }
+    if (!direct.blocked) return null;
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        try {
-            const resp = await gotScraping({
-                url,
-                proxyUrl: determineProxy(url),
-                headerGeneratorOptions: {
-                    devices: ["desktop"],
-                    locales: ["de-DE"]
-                },
-                headers,
-                timeout: { request: timeoutMs },
-                throwHttpErrors: false
-            });
-
-            const challenge = resp.statusCode < 300 && isChallengePage(resp.body);
-            if (resp.statusCode >= 200 && resp.statusCode < 300 && !challenge) {
-                blockedHosts.delete(host);
-                return { status: resp.statusCode, url: resp.url, body: resp.body };
-            }
-
-            const retryable = challenge || [403, 429, 503].includes(resp.statusCode);
-            challenged = challenge || [403, 503].includes(resp.statusCode);
-            logger.warn(
-                { url: rawUrl, status: resp.statusCode, challenge, attempt },
-                "price-compare: unexpected status" + (retryable && attempt < maxAttempts ? ", retrying" : "")
-            );
-            if (!retryable) return null;
-        } catch (err) {
-            challenged = false;
-            logger.warn({ url: rawUrl, err, attempt }, "price-compare: request failed");
-        }
-        if (attempt < maxAttempts) await sleep(1_000 * attempt);
+    const viaProxy = await fetchViaAutoProxy(url, timeoutMs, headers);
+    if (viaProxy) {
+        blockedHosts.delete(host);
+        return viaProxy;
     }
 
-    if (challenged) recordBlocked(host);
+    recordBlocked(host);
     return null;
 };
 

@@ -97,7 +97,11 @@
             <General {config} {groups} hidden={currentHash !== options[0].hash} />
             <Email {config} hidden={currentHash !== options[1].hash} {sending} />
             <Security {config} hidden={currentHash !== options[2].hash} />
-            <PriceUpdate {config} hidden={currentHash !== options[3].hash} />
+            <PriceUpdate
+                {config}
+                hidden={currentHash !== options[3].hash}
+                priceProxyConfigured={data.priceProxyConfigured}
+            />
 
             {#if page.form?.error}
                 <span>{page.form.error}</span>

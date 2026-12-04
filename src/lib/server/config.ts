@@ -35,7 +35,8 @@ enum ConfigKey {
     PRICE_UPDATE_ENABLE = "priceUpdate.enable",
     PRICE_UPDATE_INTERVAL_HOURS = "priceUpdate.intervalHours",
     PRICE_UPDATE_SCHEDULED_TIME = "priceUpdate.scheduledTime",
-    PRICE_COMPARE_ENABLE = "priceCompare.enable"
+    PRICE_COMPARE_ENABLE = "priceCompare.enable",
+    PRICE_COMPARE_AUTO_PROXY = "priceCompare.autoProxy"
 }
 
 type Transformer<T> = (val: string | null, shouldMask?: boolean) => T;
@@ -81,7 +82,8 @@ const transformers: Record<ConfigKey, Transformer<unknown>> = {
     "priceUpdate.enable": booleanTransformer,
     "priceUpdate.intervalHours": numberTransformer,
     "priceUpdate.scheduledTime": stringTransformer,
-    "priceCompare.enable": booleanTransformer
+    "priceCompare.enable": booleanTransformer,
+    "priceCompare.autoProxy": booleanTransformer
 };
 
 const getDefaultConfig = (): Config => ({
@@ -115,7 +117,8 @@ const getDefaultConfig = (): Config => ({
         scheduledTime: null
     },
     priceCompare: {
-        enable: false
+        enable: false,
+        autoProxy: false
     }
 });
 
