@@ -1,3 +1,4 @@
+import { cleanUrl } from "$lib/url-cleaner";
 import { requireLogin, requireLoginOrError } from "$lib/server/auth";
 import { client } from "$lib/server/prisma";
 import z from "zod";
@@ -51,7 +52,7 @@ export const load: PageServerLoad = async ({ url }) => {
             active: membership.active
         })),
         lists,
-        url: productUrl || extractUrl(productText) || extractUrl(productTitle)
+        url: cleanUrl(productUrl || extractUrl(productText) || extractUrl(productTitle))
     };
 };
 

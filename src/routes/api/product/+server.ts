@@ -9,22 +9,15 @@ import shopping from "$lib/server/shopping";
 import { parseAcceptLanguageHeader } from "$lib/i18n";
 import { getFormatter } from "$lib/server/i18n";
 import { requireLoginOrError } from "$lib/server/auth";
-import { env } from "$env/dynamic/private";
 import { isPriceCompareEnabled } from "$lib/server/price-compare";
 import { findCheapestOnIdealo } from "$lib/server/price-compare/idealo";
 import { isBlockedTitle, nameFromUrl, queryFromUrl } from "$lib/server/price-compare/blocked";
+import { determineProxy } from "$lib/server/price-compare/http";
+import { cleanUrl } from "$lib/url-cleaner";
 import { fetchAmazonOffer, isAmazonUrl } from "$lib/server/price-compare/amazon";
 import { logger } from "$lib/server/logger";
 
 const scraper = metascraper([shopping(), metascraperTitle(), metascraperImage()]);
-
-const determineProxy = (url: URL) => {
-    if (url.protocol === "http:") {
-        return env.http_proxy || env.HTTP_PROXY;
-    } else if (url.protocol === "https:") {
-        return env.https_proxy || env.HTTPS_PROXY;
-    }
-};
 
 const BLOCKED_STATUS = [403, 429, 503];
 const MAX_ATTEMPTS = 3;
@@ -132,7 +125,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
     const locales = parsedLocales.length > 0 ? parsedLocales : ["en-US"];
 
     if (encodedUrl) {
-        const targetUrl = await getUrlOrError(decodeURI(encodedUrl));
+        const targetUrl = await getUrlOrError(cleanUrl(decodeURI(encodedUrl)));
 
         let metadata: Metadata & Record<string, any>;
         let blocked = false;
@@ -180,6 +173,8 @@ export const GET: RequestHandler = async ({ request, url }) => {
         if (metadata.url == metadata.image) {
             metadata.url = targetUrl.toString();
         }
+        // never hand tracking or challenge parameters back to the form
+        metadata.url = cleanUrl(metadata.url) || targetUrl.toString();
 
         return new Response(JSON.stringify(metadata));
     } else {

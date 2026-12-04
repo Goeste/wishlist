@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cleanUrl } from "$lib/url-cleaner";
 import { zxcvbn, zxcvbnOptions } from "@zxcvbn-ts/core";
 import { loadOptions, meterLabel } from "$lib/zxcvbn";
 import { getConfig } from "./config";
@@ -134,7 +135,7 @@ export const getItemCreateSchema = async () => {
     const $t = await getFormatter();
 
     return z.object({
-        url: z.url().optional(),
+        url: z.url().optional().transform(cleanUrl),
         name: z.string(),
         price: z.string().optional(),
         currency: z.string().optional(),
@@ -159,7 +160,7 @@ export const getItemUpdateSchema = async () => {
     return getItemCreateSchema().then((itemCreateSchema) =>
         itemCreateSchema.extend(
             z.object({
-                url: z.string().nullish().default(null),
+                url: z.string().nullish().default(null).transform(cleanUrl),
                 imageUrl: z.string().nullish().default(null),
                 note: z.string().nullish().default(null)
             }).shape

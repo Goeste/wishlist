@@ -79,6 +79,8 @@ You can now connect to your application at `http://<host>:3280`.
 
 `MAX_IMAGE_SIZE`: Maxinum image size that can be uploaded (in bytes). Defaults to 5000000 (5MB)
 
+`PRICE_PROXY` / `PRICE_PROXY_HOSTS`: Some shops (e.g. ikea.com, lego.com) block requests from datacenter IPs. Set `PRICE_PROXY` to an HTTP proxy on a residential connection (e.g. `http://192.168.2.123:8888`) and `PRICE_PROXY_HOSTS` to a comma-separated list of shop domains (e.g. `ikea.com,lego.com`, subdomains included) to fetch only those shops through it
+
 ### Running behind a reverse proxy
 
 It is recommended to run Wishlist behind a reverse proxy. Currently, Wishlist does not support running on a different subpath (i.e. `https://domain.com/wishlist`).
@@ -178,10 +180,10 @@ Both features are configured in the admin settings under **Price Update**.
 - **Cheapest offer**: the cheapest new offer on idealo.de, searched by LEGO set number, EAN or product name, including the shop name and a link to the offer. The price of the item's own shop is taken into account as well.
 - **Price trend**: the percentage difference to the lowest price of the last 30 days (or, without data in that window, the lowest price recorded so far) – green if cheaper, red if more expensive
 - **Images**: items without an image get one from the product page, lego.com or idealo.de. Uploaded images are never replaced.
-- The original product link is kept and shown as _Buy at original shop_.
+- The original product link is kept and shown as _Buy at original shop_. Tracking and bot-challenge parameters (`utm_*`, `fbclid`, `__shopify_bv_challenge`, Amazon `ref`/`tag`, ...) are removed when a link is added.
 - **Names from bot-protection pages** ("Just a moment...", "Verify your browser", "Amazon.de") are detected and replaced with the real product name.
 
-Some shops protect their pages with JavaScript bot checks ("Verify your browser", "Just a moment...", Shopify challenges). Wishlist does not try to get around them: a shop that keeps blocking during automatic price updates and the price comparison is paused for 24 hours, and the prices come from the other sources (Amazon, idealo.de, brickmerge) in the meantime.
+Some shops protect their pages with JavaScript bot checks ("Verify your browser", "Just a moment...", Shopify challenges). Wishlist does not try to solve them. Shops that only block datacenter IPs can be routed through `PRICE_PROXY` (see above); Shopify shops are read from their public product JSON (`/products/<handle>.js`) when the page has no price. A shop that keeps blocking during automatic price updates and the price comparison is paused for 24 hours, and the prices come from the other sources (Amazon, idealo.de, brickmerge) in the meantime.
 
 If a shop still blocks, _Fetch product data_ falls back to idealo.de for the missing name, image and price (only while price comparison is enabled).
 

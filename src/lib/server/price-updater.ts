@@ -2,7 +2,9 @@ import { client } from "./prisma";
 import { logger } from "./logger";
 import metascraper from "metascraper";
 import metascraperShopping from "./shopping";
-import { fetchHtml } from "./price-compare/http";
+import { fetchHtml, usesPriceProxy } from "./price-compare/http";
+import { fetchShopifyProduct } from "./price-compare/shopify";
+import { cleanUrl } from "$lib/url-cleaner";
 import { fetchAmazonOffer, isAmazonUrl } from "./price-compare/amazon";
 
 const scraper = metascraper([metascraperShopping()]);
@@ -16,7 +18,8 @@ interface FetchedPrice {
  * Fetches the current price for a URL using the existing metascraper shopping module.
  * Returns null if price or currency could not be determined.
  */
-async function fetchPriceForUrl(url: string): Promise<FetchedPrice | null> {
+async function fetchPriceForUrl(rawUrl: string): Promise<FetchedPrice | null> {
+    const url = cleanUrl(rawUrl);
     // amazon: current price (incl. deals) from the offers panel, the product page often has no buy box
     if (isAmazonUrl(url)) {
         const offer = await fetchAmazonOffer(url);
@@ -25,34 +28,37 @@ async function fetchPriceForUrl(url: string): Promise<FetchedPrice | null> {
 
     try {
         let html: string | null = null;
-        try {
-            const response = await fetch(url, {
-                headers: {
-                    "User-Agent": "Mozilla/5.0 (compatible; Wishlist-PriceBot/1.0)"
-                },
-                signal: AbortSignal.timeout(15_000)
-            });
-            if (response.ok) html = await response.text();
-        } catch {
-            // handled by the fallback below
+        // shops behind PRICE_PROXY block direct requests anyway – go straight to fetchHtml
+        if (!usesPriceProxy(new URL(url))) {
+            try {
+                const response = await fetch(url, {
+                    headers: {
+                        "User-Agent": "Mozilla/5.0 (compatible; Wishlist-PriceBot/1.0)"
+                    },
+                    signal: AbortSignal.timeout(15_000)
+                });
+                if (response.ok) html = await response.text();
+            } catch {
+                // handled by the fallback below
+            }
         }
 
         // Many shops (e.g. lego.com) block simple bot requests with 403 –
         // retry with browser-like headers, like the product fetch in /api/product does.
         if (html === null) {
             const resp = await fetchHtml(url, 15_000);
-            if (!resp) return null;
-            html = resp.body;
+            html = resp?.body ?? null;
         }
 
-        const metadata = await scraper({ html, url });
+        const metadata = html !== null ? await scraper({ html, url }) : null;
+        const numericValue = metadata?.price ? Math.round(parseFloat(metadata.price) * 100) : NaN;
+        if (metadata?.currency && !isNaN(numericValue) && numericValue > 0) {
+            return { value: numericValue, currency: metadata.currency };
+        }
 
-        if (!metadata.price || !metadata.currency) return null;
-
-        const numericValue = Math.round(parseFloat(metadata.price) * 100);
-        if (isNaN(numericValue)) return null;
-
-        return { value: numericValue, currency: metadata.currency };
+        // Shopify shops: product JSON when the page is blocked or has no readable price
+        const shopify = await fetchShopifyProduct(url);
+        return shopify?.price ?? null;
     } catch (err) {
         logger.warn({ url, err }, "price-updater: failed to fetch price for url");
         return null;

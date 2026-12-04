@@ -2,6 +2,7 @@ import { gotScraping } from "got-scraping";
 import { env } from "$env/dynamic/private";
 import { logger } from "$lib/server/logger";
 import { isChallengePage } from "./blocked";
+import { cleanUrl } from "$lib/url-cleaner";
 
 export interface HtmlResponse {
     status: number;
@@ -9,7 +10,25 @@ export interface HtmlResponse {
     body: string;
 }
 
-const determineProxy = (url: URL) => {
+/**
+ * Shops that block datacenter IPs (e.g. ikea.com, lego.com) can be fetched through a proxy
+ * on a residential connection: PRICE_PROXY=http://host:port, PRICE_PROXY_HOSTS=ikea.com,lego.com
+ * (a host matches itself and its subdomains). All other requests use HTTP(S)_PROXY or go direct.
+ */
+const priceProxyHosts = () =>
+    (env.PRICE_PROXY_HOSTS ?? "")
+        .split(",")
+        .map((h) => h.trim().toLowerCase().replace(/^\./, ""))
+        .filter(Boolean);
+
+export const usesPriceProxy = (url: URL) => {
+    if (!env.PRICE_PROXY) return false;
+    const host = url.hostname.toLowerCase();
+    return priceProxyHosts().some((h) => host === h || host.endsWith("." + h));
+};
+
+export const determineProxy = (url: URL) => {
+    if (usesPriceProxy(url)) return env.PRICE_PROXY;
     if (url.protocol === "http:") {
         return env.http_proxy || env.HTTP_PROXY;
     } else if (url.protocol === "https:") {
@@ -62,7 +81,7 @@ export const fetchHtml = async (
 ): Promise<HtmlResponse | null> => {
     let url: URL;
     try {
-        url = new URL(rawUrl);
+        url = new URL(cleanUrl(rawUrl));
     } catch {
         return null;
     }

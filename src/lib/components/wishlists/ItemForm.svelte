@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { cleanUrl } from "$lib/url-cleaner";
     import { page } from "$app/state";
     import type { Group, Item, ItemPrice, List, User } from "$lib/generated/prisma/client";
     import Backdrop from "$lib/components/Backdrop.svelte";
@@ -88,6 +89,8 @@
     const getInfo = async () => {
         if (productData.url && !urlFetched) {
             fetching = true;
+            // drop tracking and bot-challenge parameters (utm_*, __shopify_bv_challenge, ...)
+            productData.url = cleanUrl(productData.url);
             const url = extractUrl(productData.url);
             const res = await fetch(`/api/product?url=${url}`);
             if (res.ok) {

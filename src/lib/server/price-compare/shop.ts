@@ -5,6 +5,7 @@ import shopping from "$lib/server/shopping";
 import { fetchHtml, extractJsonLd } from "./http";
 import { isBlockedTitle } from "./blocked";
 import { fetchAmazonOffer, isAmazonUrl } from "./amazon";
+import { fetchShopifyProduct } from "./shopify";
 
 const scraper = metascraper([shopping(), metascraperTitle(), metascraperImage()]);
 
@@ -73,6 +74,23 @@ export const fetchShopInfo = async (url: string): Promise<ShopInfo | null> => {
 };
 
 const fetchShopPage = async (url: string): Promise<ShopInfo | null> => {
+    const info = await fetchShopPageHtml(url);
+    if (info?.price) return info;
+
+    // Shopify shops: product JSON when the page is blocked or has no readable price
+    const shopify = await fetchShopifyProduct(url);
+    if (!shopify) return info;
+    return {
+        url: info?.url ?? url,
+        name: info?.name ?? shopify.name,
+        imageUrl: info?.imageUrl ?? shopify.imageUrl,
+        gtin: info?.gtin ?? null,
+        price: shopify.price,
+        rrp: null
+    };
+};
+
+const fetchShopPageHtml = async (url: string): Promise<ShopInfo | null> => {
     const resp = await fetchHtml(url);
     if (!resp) return null;
 
