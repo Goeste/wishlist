@@ -146,7 +146,8 @@
         "wishlist-mode-wishlist": "Wishlist",
         "wishlist-mode-wishlist-tooltip": "Multiple users and multiple lists with claiming and item suggestions. Lists can be made public if permitted by the group.",
         "price-update-run-now": "Update prices now",
-        "price-update-manual-toast": "{updated} price(s) updated"
+        "price-update-manual-toast": "{updated} price(s) updated",
+        "price-update-already-running": "A price update is already running – please wait until it has finished."
     },
     "app": {
         "home": "Home",

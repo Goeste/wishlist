@@ -23,7 +23,8 @@
     let groups = $state(data.groups);
     let sending = $state(false);
     let saving = $state(false);
-    let updatingPrices = $state(false);
+    // a run started elsewhere (other tab, scheduler) is still active
+    let updatingPrices = $state(data.priceRunActive);
 </script>
 
 <form
@@ -55,7 +56,9 @@
             }
             if (action.search.endsWith("?/update-prices")) {
                 updatingPrices = false;
-                if (result.type === "success") {
+                if (result.type === "success" && (result.data as any)?.alreadyRunning) {
+                    toaster.warning({ description: $t("admin.price-update-already-running") });
+                } else if (result.type === "success") {
                     const updated = (result.data as any)?.updated ?? 0;
                     const compared = (result.data as any)?.compared ?? 0;
                     toaster.info({ description: $t("admin.price-update-manual-toast", { values: { updated } }) });

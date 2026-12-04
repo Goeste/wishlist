@@ -9,8 +9,7 @@ import { settingSchema } from "$lib/server/validations";
 import { z } from "zod";
 import { requireRole } from "$lib/server/auth";
 import { priceUpdateScheduler } from "$lib/server/scheduler";
-import { runPriceUpdate } from "$lib/server/price-updater";
-import { runPriceCompare } from "$lib/server/price-compare";
+import { isPriceRunActive, runPricesExclusive } from "$lib/server/price-run";
 
 export const load: PageServerLoad = async () => {
     await requireRole(Role.ADMIN);
@@ -27,7 +26,8 @@ export const load: PageServerLoad = async () => {
     return {
         config,
         groups,
-        priceProxyConfigured: !!env.PRICE_PROXY
+        priceProxyConfigured: !!env.PRICE_PROXY,
+        priceRunActive: isPriceRunActive()
     };
 };
 
@@ -41,9 +41,9 @@ export const actions: Actions = {
     "update-prices": async () => {
         await requireRole(Role.ADMIN);
 
-        const updated = await runPriceUpdate();
-        const compared = await runPriceCompare();
-        return { action: "update-prices", success: true, updated, compared };
+        const result = await runPricesExclusive("manual");
+        if (!result) return { action: "update-prices", success: false, alreadyRunning: true };
+        return { action: "update-prices", success: true, ...result };
     },
     settings: async ({ request }) => {
         await requireRole(Role.ADMIN);

@@ -1,7 +1,6 @@
 import { logger } from "./logger";
 import { getConfig } from "./config";
-import { runPriceUpdate } from "./price-updater";
-import { runPriceCompare } from "./price-compare";
+import { runPricesExclusive } from "./price-run";
 
 /**
  * Singleton price-update scheduler.
@@ -48,9 +47,7 @@ class PriceUpdateScheduler {
 
                 this.timer = setTimeout(async () => {
                     try {
-                        await runPriceUpdate();
-                        // no-op unless the price comparison feature is enabled
-                        await runPriceCompare();
+                        await runPricesExclusive("scheduler");
                     } catch (err) {
                         logger.error({ err }, "scheduler: unhandled error during price update");
                     } finally {

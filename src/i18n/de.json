@@ -146,7 +146,8 @@
         "price-update-scheduled-time": "Geplante Uhrzeit (HH:MM)",
         "price-update-scheduled-time-tooltip": "Optional: Aktualisierung zu einer bestimmten Tageszeit ausführen. Leer lassen, um nur das Intervall zu verwenden.",
         "price-update-run-now": "Preise jetzt aktualisieren",
-        "price-update-manual-toast": "{updated} Preis(e) aktualisiert"
+        "price-update-manual-toast": "{updated} Preis(e) aktualisiert",
+        "price-update-already-running": "Eine Preisaktualisierung läuft bereits – bitte warten, bis sie fertig ist."
     },
     "wishes": {
         "best-price": "Günstigster Preis: {price} bei {shop}",
