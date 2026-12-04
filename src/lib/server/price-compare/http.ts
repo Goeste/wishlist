@@ -4,6 +4,7 @@ import { logger } from "$lib/server/logger";
 import { isChallengePage } from "./blocked";
 import { cleanUrl } from "$lib/url-cleaner";
 import { getConfig } from "$lib/server/config";
+import { client } from "$lib/server/prisma";
 
 export interface HtmlResponse {
     status: number;
@@ -22,8 +23,34 @@ const priceProxyHosts = () =>
         .map((h) => h.trim().toLowerCase().replace(/^\./, ""))
         .filter(Boolean);
 
-/** Hosts that blocked the server but worked through the proxy (admin option "autoProxy"), until restart */
+/**
+ * Hosts that blocked the server but worked through the proxy (admin option "autoProxy").
+ * Stored in system_config so they survive restarts; not part of the admin settings form.
+ */
+const LEARNED_HOSTS_KEY = "priceProxy.learnedHosts";
 const autoProxyHosts = new Set<string>();
+
+/** Loads the learned hosts from the database (once at server start). */
+export const loadLearnedProxyHosts = async () => {
+    const row = await client.systemConfig.findUnique({
+        where: { key_groupId: { key: LEARNED_HOSTS_KEY, groupId: "global" } }
+    });
+    for (const host of (row?.value ?? "").split(",")) {
+        if (host.trim()) autoProxyHosts.add(host.trim());
+    }
+    if (autoProxyHosts.size > 0) {
+        logger.info({ hosts: [...autoProxyHosts] }, "price-proxy: loaded learned hosts");
+    }
+};
+
+const saveLearnedProxyHosts = async () => {
+    const value = [...autoProxyHosts].sort().join(",");
+    await client.systemConfig.upsert({
+        where: { key_groupId: { key: LEARNED_HOSTS_KEY, groupId: "global" } },
+        create: { key: LEARNED_HOSTS_KEY, groupId: "global", value },
+        update: { value }
+    });
+};
 
 export const usesPriceProxy = (url: URL) => {
     if (!env.PRICE_PROXY) return false;
@@ -139,6 +166,7 @@ export const fetchViaAutoProxy = async (
     const host = url.hostname.toLowerCase();
     autoProxyHosts.add(host);
     logger.info({ host }, "price-proxy: host blocks the server, using the proxy from now on");
+    await saveLearnedProxyHosts().catch((err) => logger.warn({ err }, "price-proxy: saving learned hosts failed"));
     return result.page;
 };
 

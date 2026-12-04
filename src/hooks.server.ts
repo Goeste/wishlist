@@ -11,11 +11,13 @@ import { logger } from "$lib/server/logger";
 import { loadLocale } from "$lib/server/validations";
 import { priceUpdateScheduler } from "$lib/server/scheduler";
 import { cleanStoredItemUrls } from "$lib/server/clean-item-urls";
+import { loadLearnedProxyHosts } from "$lib/server/price-compare/http";
 import type { Handle, HandleServerError } from "@sveltejs/kit";
 
 // Start the price update scheduler once when the server initialises.
 priceUpdateScheduler.start();
 cleanStoredItemUrls().catch((err) => logger.warn({ err }, "items: cleaning stored links failed"));
+loadLearnedProxyHosts().catch((err) => logger.warn({ err }, "price-proxy: loading learned hosts failed"));
 
 export const handle: Handle = async ({ event, resolve }) => {
     let lang = getClosestAvailableLocaleFromHeader(event.request.headers.get("accept-language"));

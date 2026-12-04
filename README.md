@@ -79,7 +79,7 @@ You can now connect to your application at `http://<host>:3280`.
 
 `MAX_IMAGE_SIZE`: Maxinum image size that can be uploaded (in bytes). Defaults to 5000000 (5MB)
 
-`PRICE_PROXY` / `PRICE_PROXY_HOSTS`: Some shops (e.g. ikea.com, lego.com) block requests from datacenter IPs. Set `PRICE_PROXY` to an HTTP proxy on a residential connection (e.g. `http://192.168.2.123:8888`) and `PRICE_PROXY_HOSTS` to a comma-separated list of shop domains (e.g. `ikea.com,lego.com`, subdomains included) to fetch only those shops through it. With _Admin → Price comparison → Fetch shops that block the server through the proxy automatically_, any shop that blocks the server is retried through `PRICE_PROXY` and then kept on it (until restart)
+`PRICE_PROXY` / `PRICE_PROXY_HOSTS`: Some shops (e.g. ikea.com, lego.com) block requests from datacenter IPs. Set `PRICE_PROXY` to an HTTP proxy on a residential connection (e.g. `http://192.168.2.123:8888`) and `PRICE_PROXY_HOSTS` to a comma-separated list of shop domains (e.g. `ikea.com,lego.com`, subdomains included) to fetch only those shops through it. With _Admin → Price comparison → Fetch shops that block the server through the proxy automatically_, any shop that blocks the server is retried through `PRICE_PROXY` and then kept on it. Learned shops are stored in the database (`system_config` key `priceProxy.learnedHosts`, comma-separated); remove a shop there to try it directly again
 
 ### Running behind a reverse proxy
 
